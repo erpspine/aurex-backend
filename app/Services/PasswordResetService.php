@@ -116,7 +116,11 @@ class PasswordResetService
                 'force_password_change' => false,
             ])->save();
             $query->delete();
-            ApiToken::where('user_id', $user->id)->delete();
+            // Sign out login sessions only; service tokens belong to devices
+            // such as the turnstile agent and must survive a password reset.
+            ApiToken::where('user_id', $user->id)
+                ->where(fn ($q) => $q->whereNull('token_type')->orWhere('token_type', '!=', 'service'))
+                ->delete();
             DB::table('sessions')->where('user_id', $user->id)->delete();
 
             return true;

@@ -46,6 +46,7 @@ return [
         'sender_id' => env('BULK_SMS_SENDER_ID', 'AUREX'),
         'test_mode' => env('BULK_SMS_TEST_MODE', true),
         'timeout' => (int) env('BULK_SMS_TIMEOUT', 15),
+        'chunk_size' => (int) env('BULK_SMS_CHUNK_SIZE', 100),
     ],
 
     'whatsapp' => [

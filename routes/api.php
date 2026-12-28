@@ -50,7 +50,13 @@ Route::middleware('api.token')->group(function () {
     Route::put('/profile', [AuthController::class, 'updateProfile']);
     Route::post('/profile/photo', [AuthController::class, 'updateProfilePhoto']);
     Route::post('/logout', [AuthController::class, 'logout']);
-    Route::post('/sms/send', [SmsController::class, 'send']);
+    Route::prefix('sms')->controller(SmsController::class)->group(function () {
+        Route::post('/send', 'send')->middleware('throttle:30,1,sms-send');
+        Route::post('/send-multi', 'sendMulti')->middleware('throttle:30,1,sms-send');
+        Route::post('/send-to-members', 'sendToMembers')->middleware('throttle:10,1,sms-members');
+        Route::get('/balance', 'balance');
+        Route::get('/reports', 'reports');
+    });
     Route::post('/change-password', [AuthController::class, 'changePassword']);
     Route::prefix('activity')->controller(\App\Http\Controllers\Api\MemberActivityController::class)->group(function () {
         Route::get('/workouts', 'workouts');
