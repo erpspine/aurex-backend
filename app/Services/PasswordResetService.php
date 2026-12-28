@@ -11,9 +11,14 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Throwable;
 
 class PasswordResetService
 {
+    public function __construct(private WhatsAppService $whatsApp)
+    {
+    }
+
     public function send(string $email): void
     {
         DB::transaction(function () use ($email): void {
@@ -44,6 +49,21 @@ class PasswordResetService
             ]);
             // If delivery fails, retain the previous code/grant and allow another attempt.
             Mail::to($user->email)->send(new PasswordResetCodeMail($user->name, $code));
+            // WhatsApp is a secondary channel: email already carries the code, so a failure here is only logged.
+            // It is sent once the code is committed and after the response is returned, so the user row is
+            // not kept locked and the request does not wait on Meta's API (no queue worker needed).
+            if ($user->phone && $this->whatsApp->isConfigured()) {
+                $phone = $user->phone;
+                DB::afterCommit(function () use ($phone, $code): void {
+                    dispatch(function () use ($phone, $code): void {
+                        try {
+                            app(WhatsAppService::class)->sendVerificationCode($phone, $code);
+                        } catch (Throwable $error) {
+                            report($error);
+                        }
+                    })->afterResponse();
+                });
+            }
             RateLimiter::hit($key, 3600);
         });
     }
@@ -96,7 +116,11 @@ class PasswordResetService
                 'force_password_change' => false,
             ])->save();
             $query->delete();
-            ApiToken::where('user_id', $user->id)->delete();
+            // Sign out login sessions only; service tokens belong to devices
+            // such as the turnstile agent and must survive a password reset.
+            ApiToken::where('user_id', $user->id)
+                ->where(fn ($q) => $q->whereNull('token_type')->orWhere('token_type', '!=', 'service'))
+                ->delete();
             DB::table('sessions')->where('user_id', $user->id)->delete();
 
             return true;
