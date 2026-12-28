@@ -157,7 +157,7 @@ Route::get('/turnstile/commands/{commandId}', function (\Illuminate\Http\Request
     $command = \App\Models\TurnstileCommand::query()
         ->whereKey($commandId)
         ->where('requested_by', $request->user()->id)
-        ->where('type', 'open_gate')
+        ->whereIn('type', ['open_gate', 'open_exit'])
         ->firstOrFail();
 
     return response()->json([
@@ -170,3 +170,26 @@ Route::get('/turnstile/commands/{commandId}', function (\Illuminate\Http\Request
         ],
     ])->header('Cache-Control', 'no-store');
 })->whereUuid('commandId')->middleware('api.token');
+
+
+// Deliberately separate from the entry endpoint: older servers/agents must not
+// accidentally interpret an exit request as an entrance opening.
+Route::post('/turnstile/exit-commands', function (\Illuminate\Http\Request $request) {
+    $data = $request->validate([
+        'agent_id' => ['required', 'string', 'max:100'],
+        'reason' => ['nullable', 'string', 'max:255'],
+    ]);
+
+    $command = \App\Models\TurnstileCommand::create([
+        ...$data,
+        'type' => 'open_exit',
+        'requested_by' => $request->user()->id,
+        'status' => 'Pending',
+        'expires_at' => now()->addMinutes(2),
+    ]);
+
+    return response()->json([
+        'message' => 'Remote exit command queued.',
+        'command' => $command,
+    ], 201);
+})->middleware('api.token');
