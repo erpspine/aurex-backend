@@ -133,3 +133,23 @@ Route::middleware('api.token')->group(function () {
     Route::delete('/users/{user}', [UserController::class, 'destroy']);
     Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
 });
+
+
+// Read-only acknowledgement lookup for an authenticated command requester.
+Route::get('/turnstile/commands/{commandId}', function (\Illuminate\Http\Request $request, string $commandId) {
+    $command = \App\Models\TurnstileCommand::query()
+        ->whereKey($commandId)
+        ->where('requested_by', $request->user()->id)
+        ->where('type', 'open_gate')
+        ->firstOrFail();
+
+    return response()->json([
+        'command' => [
+            'id' => $command->id,
+            'type' => $command->type,
+            'agent_id' => $command->agent_id,
+            'status' => $command->status,
+            'completed_at' => $command->completed_at?->toISOString(),
+        ],
+    ])->header('Cache-Control', 'no-store');
+})->whereUuid('commandId')->middleware('api.token');
