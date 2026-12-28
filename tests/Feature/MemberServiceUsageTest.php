@@ -258,7 +258,7 @@ class MemberServiceUsageTest extends TestCase
 
     private function createReceptionistUser(): User
     {
-        return User::create([
+        $user = User::create([
             'name' => 'Receptionist',
             'email' => 'receptionist@example.com',
             'phone' => '0712345678',
@@ -267,5 +267,9 @@ class MemberServiceUsageTest extends TestCase
             'status' => 'Active',
             'password' => bcrypt('secret123'),
         ]);
+        // The API rejects dashboard tokens of users with an unverified email.
+        $user->forceFill(['email_verified_at' => now()])->save();
+
+        return $user;
     }
 }
